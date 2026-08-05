@@ -1,0 +1,53 @@
+window.DigitalFeedback['https://digitalfeedback.euro.confirmit.com/api/digitalfeedback/loader/prod/scenario?programKey=bIBWJz&scenarioId=16019&programVersion=184'] = function (api) {
+// Additional Capture of buttons usage on previous page
+var showLog = true 				            // show console log
+var logString = "Basket Buttons : "; 		// prefix console log entries
+
+if (window.location.hostname.includes("st1-uk.rs-online.com")) {
+    if (window.location.pathname.includes("/basket")) {
+
+        // Delete session flags as might be a return visitor with buttons already clicked
+        // BUT if coming back from the "Save" button, do not delete so you can keep track 
+        var isMatch = document.referrer && document.referrer.includes("cart/partsList.html");
+        if(isMatch){
+            ConfirmitHelper.ConfirmitLog(showLog, logString + "Returning from PartsList, skip reset");
+        }else{
+            // Reset flags as you don't want to store clicks from previous sessions
+            ConfirmitHelper.ConfirmitLog(showLog, logString + "Resetting flags");
+
+            sessionStorage.removeItem("F_save-basket");
+            sessionStorage.removeItem("F_download-csv");
+            sessionStorage.removeItem("F_print-btn");
+            sessionStorage.removeItem("F_share-basket-btn");
+        }
+
+        // Buttons to monitor
+        function trackBasketButtons() {
+            const testIds = [
+                "save-basket",
+                "download-csv",
+                "print-btn",
+                "share-basket-btn"
+            ];
+
+            // Add 1 generic listener event, that looks at all clicks
+            document.addEventListener("click", function (e) {
+                const btn = e.target.closest("[data-testid]");
+                if (!btn) return;
+
+                const testId = btn.getAttribute("data-testid");
+
+                if (testIds.includes(testId)) {
+                    const key = "F_" + testId;
+
+                    ConfirmitHelper.ConfirmitLog(showLog, logString + "Clicked:" + testId);
+                    sessionStorage.setItem(key, true);
+                }
+            }, true); // IMPORTANT: capture phase
+        }
+
+        // Attach listener to element
+        trackBasketButtons();
+    }
+}
+};
