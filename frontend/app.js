@@ -80,13 +80,20 @@ function renderDeviceCard(id) {
       </div>
     </div>
     <div class="card-footer">
-      <div class="state-indicator">
-        <span class="state-dot ${stateColorClass}"></span>
-        <span id="state-txt-${id}">${isOnline ? formatStateLabel(data.state) : 'รอการเชื่อมต่อ'}</span>
+      <div class="footer-indicator-row">
+        <div class="state-indicator">
+          <span class="state-dot ${stateColorClass}"></span>
+          <span id="state-txt-${id}">${isOnline ? formatStateLabel(data.state) : 'รอการเชื่อมต่อ'}</span>
+        </div>
       </div>
-      <button class="control-btn" onclick="openControlModal(event, '${id}')" ${!isOnline ? 'disabled style="opacity: 0.5; cursor: not-allowed;"' : ''}>
-        <i class="fa-solid fa-sliders"></i> สั่งการ
-      </button>
+      <div class="footer-actions">
+        <button class="control-btn" onclick="openControlModal(event, '${id}')" ${!isOnline ? 'disabled style="opacity: 0.5; cursor: not-allowed;"' : ''}>
+          <i class="fa-solid fa-sliders"></i> สั่งการ
+        </button>
+        <button class="audit-btn" onclick="openAuditModal(event, '${id}')">
+          <i class="fa-solid fa-clock-rotate-left"></i> ประวัติชาร์จ
+        </button>
+      </div>
     </div>
   `;
 
@@ -632,8 +639,11 @@ async function syncResidentDevice() {
       });
     }
 
-    // Load resident chart
-    showDeviceHistory(residentDeviceId, 'res-history-chart');
+    // Destroy chart if switching to resident mode
+    if (historyChart) {
+      historyChart.destroy();
+      historyChart = null;
+    }
 
   } catch (err) {
     console.error('Failed to sync resident device:', err);
@@ -690,6 +700,134 @@ function bindResidentEvents() {
   document.getElementById('res-btn-apply-amp').onclick = () => {
     applyAmpLimit(residentDeviceId, 'res-amp-range');
   };
+}
+
+// Open Audit & Log Modal
+async function openAuditModal(event, deviceId) {
+  event.stopPropagation();
+  
+  const modal = document.getElementById('audit-modal');
+  document.getElementById('audit-device-id').innerText = deviceId;
+  
+  // Show Loading / Blank state
+  document.getElementById('audit-total-energy').innerText = '0.000 kWh';
+  document.getElementById('audit-total-sessions').innerText = '0 ครั้ง';
+  document.getElementById('audit-total-duration').innerText = '0 ชม. 0 นาที';
+  document.getElementById('audit-table-body').innerHTML = `
+    <tr>
+      <td colspan="6" style="text-align: center; color: var(--text-secondary); padding: 30px;">กำลังโหลดประวัติ...</td>
+    </tr>
+  `;
+  
+  modal.classList.remove('hidden');
+  
+  try {
+    const res = await fetch(`${apiBase}/api/devices/${deviceId}/logs?limit=100`);
+    const logs = await res.json();
+    
+    // Sort logs in chronological order (oldest to newest) to parse sessions
+    const cronLogs = [...logs].reverse(); 
+    
+    let sessions = [];
+    let currentSession = null;
+    
+    for (let i = 0; i < cronLogs.length; i++) {
+      const log = cronLogs[i];
+      const isCharging = log.charge_started || log.state === 'STATE_C';
+      
+      if (isCharging && !currentSession) {
+        // Start a new session
+        currentSession = {
+          startTime: new Date(log.timestamp),
+          endTime: null,
+          startEnergy: parseFloat(log.energy_kwh || 0),
+          endEnergy: parseFloat(log.energy_kwh || 0),
+          maxLimit: parseInt(log.current_limit || 16),
+        };
+      } else if (isCharging && currentSession) {
+        // Continue session, update energy and max limit
+        currentSession.endEnergy = parseFloat(log.energy_kwh || 0);
+        if (parseInt(log.current_limit) > currentSession.maxLimit) {
+          currentSession.maxLimit = parseInt(log.current_limit);
+        }
+      } else if (!isCharging && currentSession) {
+        // Session ended
+        currentSession.endTime = new Date(log.timestamp);
+        sessions.push(currentSession);
+        currentSession = null;
+      }
+    }
+    
+    // If it's still charging at the end of logs, set end time as the last log timestamp
+    if (currentSession && cronLogs.length > 0) {
+      currentSession.endTime = new Date(cronLogs[cronLogs.length - 1].timestamp);
+      sessions.push(currentSession);
+    }
+    
+    // Reverse sessions so newest sessions are at the top of the table
+    sessions.reverse();
+    
+    // Render
+    const tbody = document.getElementById('audit-table-body');
+    if (sessions.length === 0) {
+      tbody.innerHTML = `
+        <tr>
+          <td colspan="6" style="text-align: center; color: var(--text-secondary); padding: 30px;">ไม่พบประวัติกิจกรรมการจ่ายชาร์จไฟ</td>
+        </tr>
+      `;
+      return;
+    }
+    
+    let totalDurationMs = 0;
+    let totalEnergyConsumed = 0;
+    
+    tbody.innerHTML = '';
+    sessions.forEach((s, index) => {
+      const durationMs = s.endTime - s.startTime;
+      totalDurationMs += durationMs;
+      
+      const durationMin = Math.round(durationMs / 60000);
+      const hours = Math.floor(durationMin / 60);
+      const mins = durationMin % 60;
+      const durationStr = `${hours > 0 ? hours + ' ชม. ' : ''}${mins} นาที`;
+      
+      const energyConsumed = Math.max(0, s.endEnergy - s.startEnergy);
+      totalEnergyConsumed += energyConsumed;
+      
+      const tr = document.createElement('tr');
+      tr.innerHTML = `
+        <td><strong>#${sessions.length - index}</strong></td>
+        <td>${s.startTime.toLocaleString('th-TH')}</td>
+        <td>${s.endTime ? s.endTime.toLocaleString('th-TH') : '<span class="status-indicator online">กำลังชาร์จ</span>'}</td>
+        <td>${durationStr}</td>
+        <td style="color: var(--color-green); font-weight: 600;">${energyConsumed.toFixed(3)} kWh (หน่วย)</td>
+        <td>${s.maxLimit} A</td>
+      `;
+      tbody.appendChild(tr);
+    });
+    
+    // Summarize
+    document.getElementById('audit-total-energy').innerText = `${totalEnergyConsumed.toFixed(3)} kWh`;
+    document.getElementById('audit-total-sessions').innerText = `${sessions.length} ครั้ง`;
+    
+    const totalDurationMin = Math.round(totalDurationMs / 60000);
+    const totHours = Math.floor(totalDurationMin / 60);
+    const totMins = totalDurationMin % 60;
+    document.getElementById('audit-total-duration').innerText = `${totHours} ชม. ${totMins} นาที`;
+    
+  } catch (err) {
+    console.error('Failed to parse audit sessions:', err);
+    document.getElementById('audit-table-body').innerHTML = `
+      <tr>
+        <td colspan="6" style="text-align: center; color: var(--color-red); padding: 30px;">ไม่สามารถดึงข้อมูลประวัติย้อนหลังได้: ${err.message}</td>
+      </tr>
+    `;
+  }
+}
+
+// Close Audit Modal
+function closeAuditModal() {
+  document.getElementById('audit-modal').classList.add('hidden');
 }
 
 // Initial Run

@@ -273,10 +273,17 @@ body {
 
 .card-footer {
   display: flex;
-  justify-content: space-between;
-  align-items: center;
+  flex-direction: column;
+  align-items: stretch;
+  gap: 12px;
   border-top: 1px solid var(--border-glass);
   padding-top: 12px;
+}
+
+.footer-indicator-row {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
 }
 
 .state-indicator {
@@ -298,19 +305,45 @@ body {
 .state-dot.C, .state-dot.STATE_C { background-color: var(--color-green); }
 .state-dot.D, .state-dot.STATE_D { background-color: var(--color-red); }
 
-.control-btn {
-  background: rgba(142, 68, 173, 0.15);
-  border: 1px solid rgba(142, 68, 173, 0.3);
-  color: #c084fc;
-  padding: 6px 12px;
+.footer-actions {
+  display: flex;
+  gap: 8px;
+}
+
+.footer-actions button {
+  flex: 1;
+  padding: 8px 10px;
   border-radius: 8px;
   font-size: 0.8rem;
+  font-weight: 600;
   cursor: pointer;
   transition: all 0.2s;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  border: none;
+}
+
+.control-btn {
+  background: rgba(168, 85, 247, 0.15);
+  border: 1px solid rgba(168, 85, 247, 0.3) !important;
+  color: #c084fc;
 }
 
 .control-btn:hover {
   background: var(--pea-purple);
+  color: white;
+}
+
+.audit-btn {
+  background: rgba(59, 130, 246, 0.15);
+  border: 1px solid rgba(59, 130, 246, 0.3) !important;
+  color: #60a5fa;
+}
+
+.audit-btn:hover {
+  background: var(--color-blue);
   color: white;
 }
 
@@ -580,7 +613,8 @@ body {
   max-width: 500px;
   width: 100%;
   margin: 0 auto;
-  min-height: 100vh;
+  height: 100vh;
+  overflow: hidden;
   background: radial-gradient(circle at top, #23122c 0%, #0a050f 100%);
   color: #f8fafc;
   display: flex;
@@ -651,10 +685,10 @@ body {
 /* Main Area */
 .resident-main {
   flex: 1;
-  padding: 20px;
+  padding: 14px;
   display: flex;
   flex-direction: column;
-  gap: 20px;
+  gap: 12px;
 }
 
 /* Circular Status Gauge */
@@ -662,12 +696,12 @@ body {
   display: flex;
   justify-content: center;
   align-items: center;
-  padding: 10px 0;
+  padding: 6px 0;
 }
 
 .circle-gauge {
-  width: 200px;
-  height: 200px;
+  width: 170px;
+  height: 170px;
   border-radius: 50%;
   background: conic-gradient(#38bdf8 0%, #1e293b 0%);
   display: flex;
@@ -675,7 +709,7 @@ body {
   align-items: center;
   position: relative;
   transition: all conic-gradient 0.3s ease;
-  box-shadow: 0 0 30px rgba(56, 189, 248, 0.15);
+  box-shadow: 0 0 25px rgba(56, 189, 248, 0.15);
 }
 
 .circle-gauge::before {
@@ -692,8 +726,8 @@ body {
 }
 
 .circle-inner {
-  width: 176px;
-  height: 176px;
+  width: 148px;
+  height: 148px;
   border-radius: 50%;
   background: #0f0717;
   display: flex;
@@ -754,7 +788,7 @@ body {
   background: linear-gradient(135deg, rgba(147, 51, 234, 0.15) 0%, rgba(79, 70, 229, 0.1) 100%);
   border: 1px solid rgba(192, 132, 252, 0.25);
   border-radius: 20px;
-  padding: 20px;
+  padding: 14px 18px;
   position: relative;
   overflow: hidden;
   box-shadow: 0 10px 25px rgba(0, 0, 0, 0.3);
@@ -780,14 +814,14 @@ body {
 }
 
 .cost-main {
-  margin-top: 10px;
+  margin-top: 8px;
   display: flex;
   align-items: baseline;
   gap: 8px;
 }
 
 .cost-value {
-  font-size: 3rem;
+  font-size: 2.2rem;
   font-weight: 800;
   color: #fff;
   letter-spacing: -1px;
@@ -858,10 +892,10 @@ body {
   background: rgba(15, 7, 23, 0.4);
   border: 1px solid rgba(192, 132, 252, 0.1);
   border-radius: 20px;
-  padding: 20px;
+  padding: 14px 16px;
   display: flex;
   flex-direction: column;
-  gap: 16px;
+  gap: 12px;
 }
 
 .control-card h3 {
@@ -978,23 +1012,31 @@ body {
 
 .res-btn-apply {
   width: 100%;
-  background: rgba(192, 132, 252, 0.15);
-  border: 1px solid rgba(192, 132, 252, 0.3);
-  color: #c084fc;
-  padding: 12px;
+  background: linear-gradient(135deg, #a855f7 0%, #3b82f6 100%);
+  border: none;
+  color: white;
+  padding: 14px;
   border-radius: 12px;
-  font-size: 0.9rem;
+  font-size: 0.95rem;
   font-weight: 700;
   cursor: pointer;
-  transition: all 0.2s;
+  transition: all 0.2s cubic-bezier(0.4, 0, 0.2, 1);
   display: flex;
   align-items: center;
   justify-content: center;
   gap: 8px;
+  box-shadow: 0 4px 15px rgba(168, 85, 247, 0.25);
 }
 
 .res-btn-apply:hover {
-  background: rgba(192, 132, 252, 0.25);
+  transform: translateY(-2px);
+  box-shadow: 0 6px 18px rgba(168, 85, 247, 0.4);
+  background: linear-gradient(135deg, #b55fe6 0%, #4576f5 100%);
+}
+
+.res-btn-apply:active {
+  transform: translateY(1px);
+  box-shadow: 0 2px 10px rgba(168, 85, 247, 0.15);
 }
 
 /* Resident Chart */
@@ -1117,4 +1159,76 @@ body {
 }
 .diag-value.active-false {
   color: var(--text-secondary);
+}
+
+/* ==================================================================== */
+/* 📑 AUDIT & LOGS MODAL */
+/* ==================================================================== */
+
+.audit-summary-grid {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 16px;
+}
+
+.audit-summary-card {
+  background: rgba(255, 255, 255, 0.02);
+  border: 1px solid var(--border-glass);
+  border-radius: 12px;
+  padding: 16px;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.audit-summary-title {
+  font-size: 0.8rem;
+  color: var(--text-secondary);
+  font-weight: 500;
+}
+
+.audit-summary-value {
+  font-size: 1.5rem;
+  font-weight: 800;
+  color: #f3f4f6;
+  background: linear-gradient(90deg, #c084fc, #60a5fa);
+  -webkit-background-clip: text;
+  -webkit-text-fill-color: transparent;
+}
+
+.audit-table-wrapper {
+  flex: 1;
+  overflow-y: auto;
+  border: 1px solid var(--border-glass);
+  border-radius: 12px;
+  background: rgba(0, 0, 0, 0.15);
+}
+
+.audit-table {
+  width: 100%;
+  border-collapse: collapse;
+  text-align: left;
+  font-size: 0.9rem;
+}
+
+.audit-table th, .audit-table td {
+  padding: 12px 16px;
+  border-bottom: 1px solid var(--border-glass);
+}
+
+.audit-table th {
+  background: rgba(25, 28, 45, 0.6);
+  color: var(--text-secondary);
+  font-weight: 600;
+  position: sticky;
+  top: 0;
+  z-index: 10;
+}
+
+.audit-table tbody tr:hover {
+  background: rgba(255, 255, 255, 0.02);
+}
+
+.audit-table td {
+  color: var(--text-primary);
 }

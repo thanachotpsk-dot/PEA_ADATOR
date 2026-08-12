@@ -158,6 +158,54 @@
         </div>
       </div>
 
+      <!-- Charger Audit & Logs Modal -->
+      <div class="modal hidden" id="audit-modal">
+        <div class="modal-content" style="max-width: 950px; height: 85vh; max-height: 750px;">
+          <div class="modal-header">
+            <h3><i class="fa-solid fa-clock-rotate-left"></i> ประวัติและบันทึกการใช้งาน: <span id="audit-device-id">N/A</span></h3>
+            <button class="close-modal-btn" onclick="closeAuditModal()">&times;</button>
+          </div>
+          <div class="modal-body" style="grid-template-columns: 1fr; display: flex; flex-direction: column; gap: 24px; height: 100%; overflow: hidden;">
+            
+            <!-- Summary Metrics Cards -->
+            <div class="audit-summary-grid">
+              <div class="audit-summary-card">
+                <span class="audit-summary-title">พลังงานชาร์จสะสมทั้งหมด</span>
+                <span class="audit-summary-value" id="audit-total-energy">0.000 kWh</span>
+              </div>
+              <div class="audit-summary-card">
+                <span class="audit-summary-title">จำนวนครั้งที่ชาร์จ</span>
+                <span class="audit-summary-value" id="audit-total-sessions">0 ครั้ง</span>
+              </div>
+              <div class="audit-summary-card">
+                <span class="audit-summary-title">เวลาจ่ายชาร์จสะสมรวม</span>
+                <span class="audit-summary-value" id="audit-total-duration">0 ชม. 0 นาที</span>
+              </div>
+            </div>
+            
+            <!-- Audit Logs Table -->
+            <div class="audit-table-wrapper">
+              <table class="audit-table">
+                <thead>
+                  <tr>
+                    <th>ครั้งที่</th>
+                    <th>เวลาเริ่มชาร์จ</th>
+                    <th>เวลาหยุดชาร์จ</th>
+                    <th>ชาร์จต่อเนื่อง</th>
+                    <th>พลังงานที่ใช้</th>
+                    <th>จำกัดกระแสสูงสุด</th>
+                  </tr>
+                </thead>
+                <tbody id="audit-table-body">
+                  <!-- Dynamic Rows Go Here -->
+                </tbody>
+              </table>
+            </div>
+            
+          </div>
+        </div>
+      </div>
+
     </main>
 
   </div>
@@ -236,8 +284,7 @@
         </div>
 
         <div class="control-card">
-          <h3><i class="fa-solid fa-sliders"></i> จำกัดกระแสชาร์จ (Ampere Control)</h3>
-          <p class="slider-hint">ปรับกำลังไฟสูงสุดที่รถของคุณสามารถรับได้ตามเงื่อนไขสายไฟ</p>
+          <h3><i class="fa-solid fa-gauge-high"></i> ตั้งค่าจำกัดกระแสไฟฟ้าสูงสุด (Max Current Limit)</h3>
           <div class="res-slider-container">
             <input type="range" id="res-amp-range" min="6" max="32" value="16" class="res-slider">
             <div class="slider-labels">
@@ -247,16 +294,8 @@
             </div>
           </div>
           <button class="res-btn-apply" id="res-btn-apply-amp">
-            <i class="fa-solid fa-check"></i> ยืนยันการจำกัดกระแสไฟฟ้า
+            <i class="fa-solid fa-circle-check"></i> ยืนยันการตั้งค่าลิมิตกระแสไฟ
           </button>
-        </div>
-      </section>
-
-      <!-- Realtime Chart -->
-      <section class="resident-chart-area">
-        <h3><i class="fa-solid fa-chart-line"></i> กราฟกระแสไฟชาร์จเรียลไทม์</h3>
-        <div class="chart-wrapper">
-          <canvas id="res-history-chart"></canvas>
         </div>
       </section>
 
