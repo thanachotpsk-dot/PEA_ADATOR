@@ -267,6 +267,10 @@ void updateStatusLED() {
 void setup() {
     Serial.begin(115200);
     delay(1000);
+    
+    // บังคับเริ่มทำงานพอร์ต Hardware Serial สำหรับ PZEM เพื่อป้องกัน Static Init Fail
+    Serial2.begin(9600, SERIAL_8N1, PZEM_RX_PIN, PZEM_TX_PIN);
+
     Serial.println("\n=======================================================");
     Serial.println("🔌 PEA EVSE Smart Adaptor Simulator - WebSocket Node");
     Serial.println("=======================================================");
