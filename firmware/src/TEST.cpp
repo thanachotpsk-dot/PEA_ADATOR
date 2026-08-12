@@ -332,16 +332,24 @@ void loop() {
         if (!isnan(v)) {
             pzemVoltage = v;
             if (v > 50.0f) isPZEMActive = true;
-            if (!isnan(i)) pzemCurrent = i;
-            if (!isnan(p)) pzemPower = p;
-            if (!isnan(e)) pzemEnergy = e;
         } else {
-            // หากอ่านแรงดันไม่ได้ (เช่น ตัดรีเลย์ชาร์จทำให้ AC ดับ) ให้รีเซ็ตค่าเป็น 0.0
-            pzemVoltage = 0.0f;
-            pzemCurrent = 0.0f;
-            pzemPower = 0.0f;
-            // หมายเหตุ: ไม่รีเซ็ต pzemEnergy เพื่อคงตัวเลขพลังงานสะสมสะสมไว้รายงาน
+            pzemVoltage = 0;
         }
+
+        if (!isnan(i)) {
+            pzemCurrent = i;
+        } else {
+            pzemCurrent = 0;
+        }
+
+        if (!isnan(p)) {
+            pzemPower = p;
+        } else {
+            pzemPower = 0;
+        }
+
+        if (!isnan(e)) pzemEnergy = e;
+        // หมายเหตุ: ไม่รีเซ็ต pzemEnergy เพราะเป็นค่าสะสม (kWh)
 
         // ระบบป้องกันตัดความปลอดภัย (AC Drop Check):
         if (isPZEMActive && hasChargeStarted && pzemVoltage < 50.0f) {

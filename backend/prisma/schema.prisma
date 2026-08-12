@@ -1,0 +1,36 @@
+generator client {
+  provider = "prisma-client"
+  output   = "../generated/prisma"
+}
+
+datasource db {
+  provider = "postgresql"
+}
+
+model evse_devices {
+  device_id   String      @id @db.VarChar(50)
+  device_name String?     @db.VarChar(100)
+  status      String?     @default("OFFLINE") @db.VarChar(20)
+  last_seen   DateTime?   @default(now()) @db.Timestamptz(6)
+  evse_logs   evse_logs[]
+}
+
+model evse_logs {
+  id                Int           @id @default(autoincrement())
+  device_id         String?       @db.VarChar(50)
+  state             String?       @db.VarChar(20)
+  voltage           Decimal?      @db.Decimal(6, 2)
+  current           Decimal?      @db.Decimal(5, 2)
+  power             Decimal?      @db.Decimal(7, 2)
+  energy_kwh        Decimal?      @db.Decimal(10, 3)
+  timestamp         DateTime?     @default(now()) @db.Timestamptz(6)
+  cp_min_volt       Decimal?      @db.Decimal(4, 2)
+  cp_max_volt       Decimal?      @db.Decimal(4, 2)
+  cp_input_min_volt Decimal?      @db.Decimal(4, 2)
+  cp_input_max_volt Decimal?      @db.Decimal(4, 2)
+  duty_cycle        Decimal?      @db.Decimal(5, 2)
+  current_limit     Decimal?      @db.Decimal(4, 2)
+  charging_allowed  Boolean?
+  charge_started    Boolean?
+  evse_devices      evse_devices? @relation(fields: [device_id], references: [device_id], onDelete: Cascade, onUpdate: NoAction)
+}
