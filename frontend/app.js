@@ -149,8 +149,7 @@ function connectWebSocket() {
 
   ws.onopen = () => {
     if (isResidentMode) {
-      document.getElementById('res-ws-indicator').className = 'status-indicator online';
-      document.getElementById('res-ws-text').innerText = 'ONLINE';
+      setResidentStatusChip(true);
       syncResidentDevice();
     } else {
       document.getElementById('ws-status-indicator').className = 'status-indicator online';
@@ -223,9 +222,8 @@ function connectWebSocket() {
 
         if (isResidentMode) {
           if (devId === residentDeviceId) {
-            document.getElementById('res-ws-text').innerText = status;
+            setResidentStatusChip(status === 'ONLINE');
             if (status === 'OFFLINE') {
-              document.getElementById('res-ws-indicator').className = 'status-indicator offline';
               updateResidentUI({
                 status: 'OFFLINE',
                 state: 'STATE_A',
@@ -234,8 +232,6 @@ function connectWebSocket() {
                 power: 0,
                 energy_kwh: 0
               });
-            } else {
-              document.getElementById('res-ws-indicator').className = 'status-indicator online';
             }
           }
         } else {
@@ -261,8 +257,7 @@ function connectWebSocket() {
 
   ws.onclose = () => {
     if (isResidentMode) {
-      document.getElementById('res-ws-indicator').className = 'status-indicator offline';
-      document.getElementById('res-ws-text').innerText = 'OFFLINE';
+      setResidentStatusChip(false);
     } else {
       document.getElementById('ws-status-indicator').className = 'status-indicator offline';
       document.getElementById('ws-status-text').innerText = 'การเชื่อมต่อหลุด - กำลังเชื่อมต่อใหม่...';
@@ -617,12 +612,7 @@ async function syncResidentDevice() {
     const myDevice = dbDevices.find(dev => dev.device_id === residentDeviceId);
 
     if (myDevice) {
-      document.getElementById('res-ws-text').innerText = myDevice.status;
-      if (myDevice.status === 'ONLINE') {
-        document.getElementById('res-ws-indicator').className = 'status-indicator online';
-      } else {
-        document.getElementById('res-ws-indicator').className = 'status-indicator offline';
-      }
+      setResidentStatusChip(myDevice.status === 'ONLINE');
 
       // Fetch latest log to show historical data
       const logsRes = await fetch(`${apiBase}/api/devices/${residentDeviceId}/logs?limit=1`);
@@ -653,6 +643,7 @@ async function syncResidentDevice() {
 // Update Resident Screen DOM elements
 function updateResidentUI(data) {
   const isOnline = data.status === 'ONLINE';
+  setResidentStatusChip(isOnline);
 
   // 1. Title Device Id
   document.getElementById('res-header-device').innerText = `ตู้ชาร์จหมายเลข: ${residentDeviceId}`;
@@ -700,6 +691,27 @@ function bindResidentEvents() {
   document.getElementById('res-btn-apply-amp').onclick = () => {
     applyAmpLimit(residentDeviceId, 'res-amp-range');
   };
+}
+
+// Centralized Helper to update Resident status chip (ONLINE/OFFLINE) styling dynamically
+function setResidentStatusChip(isOnline) {
+  const indicator = document.getElementById('res-ws-indicator');
+  const textLabel = document.getElementById('res-ws-text');
+  const chip = document.querySelector('.res-status-chip');
+  
+  if (indicator) {
+    indicator.className = `status-indicator ${isOnline ? 'online' : 'offline'}`;
+  }
+  if (textLabel) {
+    textLabel.innerText = isOnline ? 'ONLINE' : 'OFFLINE';
+  }
+  if (chip) {
+    if (isOnline) {
+      chip.classList.remove('offline');
+    } else {
+      chip.classList.add('offline');
+    }
+  }
 }
 
 // Open Audit & Log Modal
