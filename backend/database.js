@@ -151,6 +151,16 @@ async function updateUserControl(deviceId, enabled) {
   }
 }
 
+// Reset all device statuses to OFFLINE on startup to avoid stale states
+async function resetAllDevicesOffline() {
+  try {
+    await pool.query("UPDATE evse_devices SET status = 'OFFLINE';");
+    console.log("All device statuses reset to OFFLINE on server startup.");
+  } catch (err) {
+    console.error("Failed to reset device statuses to OFFLINE:", err);
+  }
+}
+
 module.exports = {
   initDatabase,
   logChargingData,
@@ -158,5 +168,6 @@ module.exports = {
   getAllDevices,
   getDeviceLogs,
   updateUserControl,
+  resetAllDevicesOffline,
   pool
 };

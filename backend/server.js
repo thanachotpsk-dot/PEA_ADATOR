@@ -7,7 +7,8 @@ import {
   setDeviceOffline, 
   getAllDevices, 
   getDeviceLogs,
-  updateUserControl
+  updateUserControl,
+  resetAllDevicesOffline
 } from './database';
 
 require('dotenv').config();
@@ -239,6 +240,7 @@ const app = new Elysia()
 async function start() {
   try {
     await initDatabase();
+    await resetAllDevicesOffline();
     app.listen(port);
     
     console.log(`=================================================`);
