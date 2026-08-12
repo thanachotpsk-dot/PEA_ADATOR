@@ -614,7 +614,7 @@ body {
   width: 100%;
   margin: 0 auto;
   height: 100vh;
-  overflow: hidden;
+  overflow-y: auto;
   background: radial-gradient(circle at top, #23122c 0%, #0a050f 100%);
   color: #f8fafc;
   display: flex;
@@ -917,6 +917,12 @@ body {
   display: flex;
   flex-direction: column;
   gap: 12px;
+}
+
+.res-btn-group-row {
+  display: flex;
+  gap: 10px;
+  width: 100%;
 }
 
 .res-btn {

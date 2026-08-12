@@ -272,28 +272,29 @@
       <!-- Actions and Control -->
       <section class="resident-controls">
         <div class="control-card">
-          <h3><i class="fa-solid fa-circle-play"></i> สั่งงานตู้ชาร์จ</h3>
-          <div class="res-btn-group">
-            <button class="res-btn res-btn-start" id="res-btn-start">
-              <i class="fa-solid fa-play"></i> เริ่มชาร์จไฟ
+          <h3><i class="fa-solid fa-sliders"></i> สั่งการและควบคุมกระแสไฟ</h3>
+          
+          <!-- Start / Stop buttons in a horizontal row to save height -->
+          <div class="res-btn-group-row">
+            <button class="res-btn res-btn-start" id="res-btn-start" style="padding: 12px; font-size: 0.95rem;">
+              <i class="fa-solid fa-play"></i> เริ่มชาร์จ
             </button>
-            <button class="res-btn res-btn-stop" id="res-btn-stop">
+            <button class="res-btn res-btn-stop" id="res-btn-stop" style="padding: 12px; font-size: 0.95rem;">
               <i class="fa-solid fa-stop"></i> หยุดชาร์จ
             </button>
           </div>
-        </div>
 
-        <div class="control-card">
-          <h3><i class="fa-solid fa-gauge-high"></i> ตั้งค่าจำกัดกระแสไฟฟ้าสูงสุด (Max Current Limit)</h3>
-          <div class="res-slider-container">
-            <input type="range" id="res-amp-range" min="6" max="32" value="16" class="res-slider">
-            <div class="slider-labels">
-              <span>6A</span>
-              <span class="slider-current-label"><span id="res-amp-label">16</span>A</span>
-              <span>32A</span>
+          <!-- Slider Container -->
+          <div class="res-slider-container" style="padding: 10px 14px;">
+            <div class="slider-header-row" style="display: flex; justify-content: space-between; font-size: 0.8rem; color: #a78bfa; font-weight: 600; margin-bottom: 6px;">
+              <span>ขีดจำกัดแอมป์สูงสุด</span>
+              <span style="font-size: 0.95rem; color: #c084fc; font-weight: 800;"><span id="res-amp-label">16</span>A</span>
             </div>
+            <input type="range" id="res-amp-range" min="6" max="32" value="16" class="res-slider">
           </div>
-          <button class="res-btn-apply" id="res-btn-apply-amp">
+
+          <!-- Confirm button -->
+          <button class="res-btn-apply" id="res-btn-apply-amp" style="padding: 12px; font-size: 0.9rem;">
             <i class="fa-solid fa-circle-check"></i> ยืนยันการตั้งค่าลิมิตกระแสไฟ
           </button>
         </div>
