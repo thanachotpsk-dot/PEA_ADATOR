@@ -154,7 +154,15 @@ void sendTelemetry() {
     doc["cp_max"] = maxVoltGlobal;
     doc["cp_in_min"] = inputMinVoltGlobal;
     doc["cp_in_max"] = inputMaxVoltGlobal;
-    doc["duty"] = (currentDutyVal / 1023.0f) * 100.0f;
+    float actualDutyPercent = 100.0f;
+    if (currentState == STATE_A) {
+        actualDutyPercent = 100.0f;
+    } else if (currentState == STATE_B_NORMAL || currentState == STATE_C_NORMAL) {
+        actualDutyPercent = (isChargingAllowed && (inputMinVoltGlobal < 0.5f && inputMaxVoltGlobal > 2.0f)) ? ((currentDutyVal / 1023.0f) * 100.0f) : 100.0f;
+    } else {
+        actualDutyPercent = (currentDutyVal / 1023.0f) * 100.0f;
+    }
+    doc["duty"] = actualDutyPercent;
     doc["limit"] = currentAmps;
     doc["allowed"] = isChargingAllowed;
     doc["started"] = hasChargeStarted;
@@ -417,44 +425,16 @@ void loop() {
                 currentState = currentCandidate;
                 Serial.printf("\n[STATE CHANGE] %s\n", stateToString(currentState));
                 
-                // ดำเนินการระดับบอร์ดอุปกรณ์ (MOSFET/PWM)
+                // ทำการตั้งค่าสถานะสิทธิ์เริ่มต้นในแต่ละสเตท (Side-effects เท่านั้น)
                 switch (currentState) {
                     case STATE_A:
                         isChargingAllowed = true;
                         hasChargeStarted = false;
-                        setPWMDuty(CP_PWM_PIN, 1023);
-                        digitalWrite(VEHICLE_SIM_B_PIN, LOW);
-                        digitalWrite(VEHICLE_SIM_C_PIN, LOW);
-                        break;
-                    case STATE_B_NORMAL:
-                        if (isChargingAllowed) {
-                            setPWMDuty(CP_PWM_PIN, currentDutyVal);
-                            digitalWrite(VEHICLE_SIM_B_PIN, HIGH);
-                            digitalWrite(VEHICLE_SIM_C_PIN, LOW);
-                        } else {
-                            setPWMDuty(CP_PWM_PIN, 1023);
-                            digitalWrite(VEHICLE_SIM_B_PIN, HIGH);
-                            digitalWrite(VEHICLE_SIM_C_PIN, LOW);
-                        }
-                        break;
-                    case STATE_C_NORMAL:
-                        if (isChargingAllowed) {
-                            setPWMDuty(CP_PWM_PIN, currentDutyVal);
-                            digitalWrite(VEHICLE_SIM_B_PIN, HIGH);
-                            digitalWrite(VEHICLE_SIM_C_PIN, HIGH);
-                        } else {
-                            setPWMDuty(CP_PWM_PIN, 1023);
-                            digitalWrite(VEHICLE_SIM_B_PIN, HIGH);
-                            digitalWrite(VEHICLE_SIM_C_PIN, LOW);
-                        }
                         break;
                     case STATE_B_DIODE_FAULT:
                     case STATE_C_DIODE_FAULT:
                     case STATE_E_SHORT:
                         isChargingAllowed = false;
-                        digitalWrite(VEHICLE_SIM_B_PIN, LOW);
-                        digitalWrite(VEHICLE_SIM_C_PIN, LOW);
-                        setPWMDuty(CP_PWM_PIN, currentDutyVal);
                         break;
                     default:
                         break;
@@ -468,20 +448,52 @@ void loop() {
         candidateCount = 1;
     }
 
-    // 5.5 ซิงค์ Duty Cycle สัญญาณ PWM ส่งออก
+    // 5.5 ซิงค์พินจำลองสถานะและสัญญาณพัลส์ PWM ส่งออก (อัปเดตตอบสนองเรียลไทม์)
     uint32_t targetDuty = 1023;
     if (currentState == STATE_A) {
         targetDuty = 1023;
-    } else if (currentState == STATE_B_NORMAL || currentState == STATE_C_NORMAL) {
+        digitalWrite(VEHICLE_SIM_B_PIN, LOW);
+        digitalWrite(VEHICLE_SIM_C_PIN, LOW);
+    } else if (currentState == STATE_B_NORMAL) {
+        digitalWrite(VEHICLE_SIM_B_PIN, HIGH);
+        digitalWrite(VEHICLE_SIM_C_PIN, LOW);
         targetDuty = isPWMActive ? currentDutyVal : 1023;
-    } else {
+    } else if (currentState == STATE_C_NORMAL) {
+        if (isChargingAllowed) {
+            digitalWrite(VEHICLE_SIM_B_PIN, HIGH);
+            digitalWrite(VEHICLE_SIM_C_PIN, HIGH);
+            targetDuty = isPWMActive ? currentDutyVal : 1023;
+        } else {
+            // หากโดนสั่งบล็อค/หยุดชาร์จ: ปลดขั้วจำลองตัวต้านทาน 1.3kΩ และหยุดปล่อยคลื่นพัลส์ (กลายเป็น State B/A)
+            digitalWrite(VEHICLE_SIM_B_PIN, HIGH);
+            digitalWrite(VEHICLE_SIM_C_PIN, LOW);
+            targetDuty = 1023;
+        }
+    } else { // Fault states
+        digitalWrite(VEHICLE_SIM_B_PIN, LOW);
+        digitalWrite(VEHICLE_SIM_C_PIN, LOW);
         targetDuty = currentDutyVal;
     }
 
+    // ตรวจเช็คเพื่อเปลี่ยนเกตสัญญาณพัลส์จริงของขา CP
     static uint32_t lastTargetDuty = 9999;
     if (targetDuty != lastTargetDuty) {
         setPWMDuty(CP_PWM_PIN, targetDuty);
         lastTargetDuty = targetDuty;
+    }
+
+    // พิมพ์รายงานลง Serial มอนิเตอร์ในลูปหลักเฉพาะเวลาที่สถานะจำลองพินเปลี่ยนไป
+    static int lastSimB = -1;
+    static int lastSimC = -1;
+    int currentSimB = digitalRead(VEHICLE_SIM_B_PIN);
+    int currentSimC = digitalRead(VEHICLE_SIM_C_PIN);
+    if (currentSimB != lastSimB || currentSimC != lastSimC) {
+        lastSimB = currentSimB;
+        lastSimC = currentSimC;
+        Serial.printf("[ACTUATOR SYNC] Outputs applied: Sim_B=%s, Sim_C=%s, Actual PWM Duty=%d\n",
+                      currentSimB ? "HIGH" : "LOW",
+                      currentSimC ? "HIGH" : "LOW",
+                      targetDuty);
     }
 
     // 6. ส่งรายงานข้อมูลเรียลไทม์หา Server ทุก 3 วินาที
