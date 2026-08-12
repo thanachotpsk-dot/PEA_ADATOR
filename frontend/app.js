@@ -15,6 +15,8 @@ const devicesMap = new Map();
 let isResidentMode = false;
 let residentDeviceId = null;
 let residentSessionStartEnergy = null;
+let residentUserControlEnabled = true;
+let lastResidentData = null;
 
 // Check URL search parameters on start
 const urlParams = new URLSearchParams(window.location.search);
@@ -39,6 +41,7 @@ function initializeDeviceGrid() {
       current: 0,
       power: 0,
       energy_kwh: 0,
+      user_control_enabled: true,
     });
     renderDeviceCard(id);
   }
@@ -81,10 +84,16 @@ function renderDeviceCard(id) {
       </div>
     </div>
     <div class="card-footer">
-      <div class="footer-indicator-row">
+      <div class="footer-indicator-row" style="display: flex; justify-content: space-between; align-items: center; width: 100%; margin-bottom: 8px;">
         <div class="state-indicator">
           <span class="state-dot ${stateColorClass}"></span>
           <span id="state-txt-${id}">${isOnline ? formatStateLabel(data.state) : 'รอการเชื่อมต่อ'}</span>
+        </div>
+        <div class="user-control-toggle" style="display: flex; align-items: center; gap: 6px; font-size: 0.85rem;" onclick="toggleUserControl(event, '${id}')">
+          <span style="color: var(--text-secondary);">คุมหน้าตู้:</span>
+          <span class="control-toggle-badge ${data.user_control_enabled ? 'enabled' : 'disabled'}" id="toggle-badge-${id}">
+            ${data.user_control_enabled ? 'อนุมัติ' : 'ระงับ'}
+          </span>
         </div>
       </div>
       <div class="footer-actions">
@@ -132,6 +141,7 @@ async function syncDevicesFromDatabase() {
         const current = devicesMap.get(dev.device_id);
         current.status = dev.status;
         current.device_name = dev.device_name || current.device_name;
+        current.user_control_enabled = dev.user_control_enabled;
         devicesMap.set(dev.device_id, current);
         renderDeviceCard(dev.device_id);
       }
@@ -140,6 +150,35 @@ async function syncDevicesFromDatabase() {
     updateSummaryCards();
   } catch (err) {
     console.error('Failed to sync devices from database:', err);
+  }
+}
+
+// Toggle user control permission for a specific device (Admin Mode)
+async function toggleUserControl(event, deviceId) {
+  event.stopPropagation(); // Prevent opening control modal
+  
+  if (!devicesMap.has(deviceId)) return;
+  const dev = devicesMap.get(deviceId);
+  const nextState = !dev.user_control_enabled;
+
+  try {
+    const res = await fetch(`${apiBase}/api/devices/${deviceId}/user-control`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ userControlEnabled: nextState })
+    });
+    
+    const result = await res.json();
+    if (result.success) {
+      dev.user_control_enabled = nextState;
+      devicesMap.set(deviceId, dev);
+      renderDeviceCard(deviceId);
+    } else {
+      alert(`ล้มเหลว: ${result.error || 'ไม่สามารถตั้งค่าสิทธิ์ควบคุมได้'}`);
+    }
+  } catch (err) {
+    console.error('Failed to toggle user control:', err);
+    alert('เกิดข้อผิดพลาดในการเปลี่ยนสิทธิ์ควบคุมปุ่มหน้าตู้');
   }
 }
 
@@ -180,14 +219,16 @@ function connectWebSocket() {
               residentSessionStartEnergy = null;
             }
 
-            updateResidentUI({
+            lastResidentData = {
               status: 'ONLINE',
               state: data.state,
               voltage: data.voltage,
               current: data.current,
               power: power,
               energy_kwh: data.energy_kwh
-            });
+            };
+
+            updateResidentUI(lastResidentData);
 
             if (historyChart) {
               updateChartData(data);
@@ -235,14 +276,15 @@ function connectWebSocket() {
           if (devId === residentDeviceId) {
             setResidentStatusChip(status === 'ONLINE');
             if (status === 'OFFLINE') {
-              updateResidentUI({
+              lastResidentData = {
                 status: 'OFFLINE',
                 state: 'STATE_A',
                 voltage: 0,
                 current: 0,
                 power: 0,
                 energy_kwh: 0
-              });
+              };
+              updateResidentUI(lastResidentData);
             }
           }
         } else {
@@ -258,6 +300,35 @@ function connectWebSocket() {
             devicesMap.set(devId, current);
             renderDeviceCard(devId);
             updateSummaryCards();
+          }
+        }
+      } else if (data.type === 'user_control_broadcast') {
+        const devId = data.device_id;
+        const enabled = data.user_control_enabled;
+
+        if (isResidentMode) {
+          if (devId === residentDeviceId) {
+            residentUserControlEnabled = enabled;
+            if (lastResidentData) {
+              updateResidentUI(lastResidentData);
+            } else {
+              updateResidentUI({
+                status: 'ONLINE',
+                state: 'STATE_A',
+                voltage: 0,
+                current: 0,
+                power: 0,
+                energy_kwh: 0
+              });
+            }
+          }
+        } else {
+          // Admin Mode
+          if (devicesMap.has(devId)) {
+            const current = devicesMap.get(devId);
+            current.user_control_enabled = enabled;
+            devicesMap.set(devId, current);
+            renderDeviceCard(devId);
           }
         }
       }
@@ -648,6 +719,7 @@ async function syncResidentDevice() {
 
     if (myDevice) {
       setResidentStatusChip(myDevice.status === 'ONLINE');
+      residentUserControlEnabled = myDevice.user_control_enabled;
 
       // Fetch logs to analyze the current session and starting energy
       const logsRes = await fetch(`${apiBase}/api/devices/${residentDeviceId}/logs?limit=100`);
@@ -657,14 +729,16 @@ async function syncResidentDevice() {
       // Determine the session starting energy baseline
       residentSessionStartEnergy = findCurrentSessionStartEnergy(logs);
       
-      updateResidentUI({
+      lastResidentData = {
         status: myDevice.status,
         state: lastLog.state,
         voltage: lastLog.voltage,
         current: lastLog.current,
         power: (lastLog.voltage * lastLog.current) / 1000.0,
         energy_kwh: lastLog.energy_kwh
-      });
+      };
+
+      updateResidentUI(lastResidentData);
     }
 
     // Destroy chart if switching to resident mode
@@ -713,6 +787,17 @@ function updateResidentUI(data) {
   const cost = sessionEnergy * 4.5;
   document.getElementById('res-energy-consumed').innerText = sessionEnergy.toFixed(3);
   document.getElementById('res-cost-val').innerText = cost.toFixed(2);
+
+  // 5. Hide/show actions based on user control enabled setting
+  const actionsContainer = document.getElementById('res-actions-container');
+  const disabledBanner = document.getElementById('res-control-disabled-banner');
+  if (residentUserControlEnabled) {
+    actionsContainer.classList.remove('hidden');
+    disabledBanner.classList.add('hidden');
+  } else {
+    actionsContainer.classList.add('hidden');
+    disabledBanner.classList.remove('hidden');
+  }
 }
 
 // Bind Resident DOM event listeners

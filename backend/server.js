@@ -6,7 +6,8 @@ import {
   logChargingData, 
   setDeviceOffline, 
   getAllDevices, 
-  getDeviceLogs 
+  getDeviceLogs,
+  updateUserControl
 } from './database';
 
 require('dotenv').config();
@@ -94,6 +95,36 @@ const app = new Elysia()
     detail: {
       tags: ['Control'],
       summary: 'Send a command (State change / Amp limit) to EVSE via WebSocket connection'
+    }
+  })
+
+  .post('/api/devices/:deviceId/user-control', async ({ params, body }) => {
+    const { deviceId } = params;
+    const { userControlEnabled } = body;
+
+    console.log(`Setting user control enabled = ${userControlEnabled} for device: ${deviceId}`);
+
+    // 1. Update database
+    await updateUserControl(deviceId, userControlEnabled);
+
+    // 2. Broadcast user control update to all connected frontends
+    app.server.publish('telemetry_broadcast', JSON.stringify({
+      type: 'user_control_broadcast',
+      device_id: deviceId,
+      user_control_enabled: userControlEnabled
+    }));
+
+    return { success: true, message: `User control ${userControlEnabled ? 'enabled' : 'disabled'} for device ${deviceId}.` };
+  }, {
+    body: t.Object({
+      userControlEnabled: t.Boolean()
+    }),
+    params: t.Object({
+      deviceId: t.String()
+    }),
+    detail: {
+      tags: ['Control'],
+      summary: 'Toggle user control permission for a specific EVSE unit'
     }
   })
 

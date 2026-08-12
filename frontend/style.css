@@ -1245,3 +1245,30 @@ body {
 .audit-table td {
   color: var(--text-primary);
 }
+
+/* User Control Toggle Badges */
+.control-toggle-badge {
+  font-size: 0.75rem;
+  padding: 3px 8px;
+  border-radius: 12px;
+  font-weight: 600;
+  cursor: pointer;
+  transition: all 0.2s ease;
+  user-select: none;
+}
+
+.control-toggle-badge.enabled {
+  background: rgba(16, 185, 129, 0.2);
+  color: #34d399;
+  border: 1px solid rgba(16, 185, 129, 0.4);
+}
+
+.control-toggle-badge.disabled {
+  background: rgba(239, 68, 68, 0.2);
+  color: #fca5a5;
+  border: 1px solid rgba(239, 68, 68, 0.4);
+}
+
+.control-toggle-badge:hover {
+  filter: brightness(1.2);
+}

@@ -275,13 +275,18 @@
           <h3><i class="fa-solid fa-sliders"></i> สั่งการและควบคุมกระแสไฟ</h3>
           
           <!-- Start / Stop buttons in a horizontal row to save height -->
-          <div class="res-btn-group-row">
+          <div class="res-btn-group-row" id="res-actions-container">
             <button class="res-btn res-btn-start" id="res-btn-start" style="padding: 12px; font-size: 0.95rem;">
               <i class="fa-solid fa-play"></i> เริ่มชาร์จ
             </button>
             <button class="res-btn res-btn-stop" id="res-btn-stop" style="padding: 12px; font-size: 0.95rem;">
               <i class="fa-solid fa-stop"></i> หยุดชาร์จ
             </button>
+          </div>
+
+          <!-- Banner when user control is disabled -->
+          <div id="res-control-disabled-banner" class="hidden" style="background: rgba(239, 68, 68, 0.15); border: 1px solid rgba(239, 68, 68, 0.4); border-radius: 8px; padding: 12px; text-align: center; color: #fca5a5; font-size: 0.9rem; font-weight: 600; margin-bottom: 12px;">
+            <i class="fa-solid fa-lock" style="margin-right: 6px;"></i> ปุ่มเริ่ม/หยุดชาร์จ ถูกปิดใช้งานโดยผู้ดูแลระบบ
           </div>
 
           <!-- Slider Container -->

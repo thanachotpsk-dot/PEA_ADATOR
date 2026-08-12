@@ -25,6 +25,11 @@ async function initDatabase() {
       );
     `);
 
+    // Schema migration for user_control_enabled
+    await client.query(`
+      ALTER TABLE evse_devices ADD COLUMN IF NOT EXISTS user_control_enabled BOOLEAN DEFAULT TRUE;
+    `);
+
     // Create logs table for continuous tracking (V, A, W, kWh, charging State)
     await client.query(`
       CREATE TABLE IF NOT EXISTS evse_logs (
@@ -131,11 +136,27 @@ async function getDeviceLogs(deviceId, limit = 100) {
   return res.rows.reverse(); // Return in chronological order
 }
 
+// Update device user control setting
+async function updateUserControl(deviceId, enabled) {
+  try {
+    await pool.query(`
+      UPDATE evse_devices 
+      SET user_control_enabled = $2 
+      WHERE device_id = $1;
+    `, [deviceId, enabled]);
+    console.log(`Device ${deviceId} user_control_enabled set to ${enabled}`);
+  } catch (err) {
+    console.error(`Failed to update user control for device ${deviceId}:`, err);
+    throw err;
+  }
+}
+
 module.exports = {
   initDatabase,
   logChargingData,
   setDeviceOffline,
   getAllDevices,
   getDeviceLogs,
+  updateUserControl,
   pool
 };
