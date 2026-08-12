@@ -463,9 +463,9 @@ async function showDeviceHistory(deviceId, canvasId = 'history-chart') {
     const res = await fetch(`${apiBase}/api/devices/${deviceId}/logs?limit=50`);
     const logs = await res.json();
 
-    const labels = logs.map(log => new Date(log.timestamp).toLocaleTimeString()).reverse();
-    const currents = logs.map(log => parseFloat(log.current)).reverse();
-    const voltages = logs.map(log => parseFloat(log.voltage)).reverse();
+    const labels = logs.map(log => new Date(log.timestamp).toLocaleTimeString());
+    const currents = logs.map(log => parseFloat(log.current));
+    const voltages = logs.map(log => parseFloat(log.voltage));
 
     if (historyChart) {
       historyChart.destroy();
