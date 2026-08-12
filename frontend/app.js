@@ -14,6 +14,7 @@ const devicesMap = new Map();
 // Resident Mode variables
 let isResidentMode = false;
 let residentDeviceId = null;
+let residentSessionStartEnergy = null;
 
 // Check URL search parameters on start
 const urlParams = new URLSearchParams(window.location.search);
@@ -169,6 +170,16 @@ function connectWebSocket() {
 
         if (isResidentMode) {
           if (devId === residentDeviceId) {
+            // Determine if device is actively charging (STATE_C or started flag)
+            const isCharging = data.state === 'STATE_C' || data.started;
+            if (isCharging) {
+              if (residentSessionStartEnergy === null) {
+                residentSessionStartEnergy = parseFloat(data.energy_kwh || 0);
+              }
+            } else {
+              residentSessionStartEnergy = null;
+            }
+
             updateResidentUI({
               status: 'ONLINE',
               state: data.state,
@@ -604,6 +615,30 @@ function updateChartData(data) {
 // 📱 RESIDENT MODE CONTROLLER LOGIC
 // ====================================================================
 
+// Helper to trace back the start energy of the current active session
+function findCurrentSessionStartEnergy(logs) {
+  if (!logs || logs.length === 0) return null;
+  
+  // If the newest log (logs[0]) is not actively charging, then there is no active session
+  const latestLog = logs[0];
+  const isCurrentlyCharging = latestLog.charge_started || latestLog.state === 'STATE_C';
+  if (!isCurrentlyCharging) return null;
+
+  let startEnergy = parseFloat(latestLog.energy_kwh || 0);
+
+  // Loop back (newest to oldest) to find the first log where charging started
+  for (let i = 0; i < logs.length; i++) {
+    const log = logs[i];
+    const isCharging = log.charge_started || log.state === 'STATE_C';
+    if (isCharging) {
+      startEnergy = parseFloat(log.energy_kwh || 0);
+    } else {
+      break; // Found the break between sessions
+    }
+  }
+  return startEnergy;
+}
+
 // Fetch single device status from database on start
 async function syncResidentDevice() {
   try {
@@ -614,10 +649,13 @@ async function syncResidentDevice() {
     if (myDevice) {
       setResidentStatusChip(myDevice.status === 'ONLINE');
 
-      // Fetch latest log to show historical data
-      const logsRes = await fetch(`${apiBase}/api/devices/${residentDeviceId}/logs?limit=1`);
+      // Fetch logs to analyze the current session and starting energy
+      const logsRes = await fetch(`${apiBase}/api/devices/${residentDeviceId}/logs?limit=100`);
       const logs = await logsRes.json();
       const lastLog = logs[0] || { state: 'STATE_A', voltage: 0, current: 0, energy_kwh: 0 };
+      
+      // Determine the session starting energy baseline
+      residentSessionStartEnergy = findCurrentSessionStartEnergy(logs);
       
       updateResidentUI({
         status: myDevice.status,
@@ -665,10 +703,15 @@ function updateResidentUI(data) {
   document.getElementById('res-volt-val').innerText = isOnline ? parseFloat(data.voltage).toFixed(1) : '0.0';
   document.getElementById('res-curr-val').innerText = isOnline ? parseFloat(data.current).toFixed(2) : '0.00';
 
-  // 4. Energy Metrics & Cost Calculator (4.5 Baht per unit)
-  const energy = isOnline ? parseFloat(data.energy_kwh) : 0.0;
-  const cost = energy * 4.5;
-  document.getElementById('res-energy-consumed').innerText = energy.toFixed(3);
+  // 4. Energy Metrics & Cost Calculator (4.5 Baht per unit for the CURRENT session)
+  let sessionEnergy = 0.0;
+  if (isOnline && residentSessionStartEnergy !== null) {
+    const currentEnergy = parseFloat(data.energy_kwh || 0);
+    sessionEnergy = Math.max(0.0, currentEnergy - residentSessionStartEnergy);
+  }
+  
+  const cost = sessionEnergy * 4.5;
+  document.getElementById('res-energy-consumed').innerText = sessionEnergy.toFixed(3);
   document.getElementById('res-cost-val').innerText = cost.toFixed(2);
 }
 
