@@ -6,6 +6,8 @@ const wsUrl = `${wsProtocol}//${window.location.host}/ws?role=frontend`;
 let ws;
 let selectedDeviceId = null;
 let historyChart = null;
+let lastKnownResidentLimit = null;
+let lastKnownAdminLimit = null;
 
 // Preset 10 devices for simulation
 const TOTAL_SIMULATED_DEVICES = 10;
@@ -225,7 +227,9 @@ function connectWebSocket() {
               voltage: data.voltage,
               current: data.current,
               power: power,
-              energy_kwh: data.energy_kwh
+              energy_kwh: data.energy_kwh,
+              limit: data.limit,
+              cp_in_max: data.cp_in_max
             };
 
             updateResidentUI(lastResidentData);
@@ -370,6 +374,7 @@ async function openControlModal(event, deviceId) {
     event.stopPropagation(); // Avoid triggering card click bubble
   }
   selectedDeviceId = deviceId;
+  lastKnownAdminLimit = null; // Reset limit sync logic
   document.getElementById('modal-device-id').innerText = deviceId;
   
   // Reset diagnostics UI text while loading
@@ -395,6 +400,7 @@ async function openControlModal(event, deviceId) {
 document.getElementById('close-modal-btn').onclick = () => {
   document.getElementById('control-modal').classList.add('hidden');
   selectedDeviceId = null;
+  lastKnownAdminLimit = null; // Reset limit sync logic
   if (historyChart) {
     historyChart.destroy();
     historyChart = null;
@@ -619,6 +625,19 @@ function updateDiagnosticsUI(data) {
   const startedEl = document.getElementById('diag-started');
   startedEl.innerText = data.started ? 'กำลังชาร์จจริง (Active)' : 'ไม่มีการจ่ายไฟ (Idle)';
   startedEl.className = 'diag-value ' + (data.started ? 'active-true' : 'active-false');
+
+  // Sync Admin range slider if the telemetry limit changed externally or if the slider currently matches telemetry
+  const adminSlider = document.getElementById('amp-limit-range');
+  const adminLabel = document.getElementById('amp-limit-val');
+  if (adminSlider && adminLabel) {
+    const newLimit = Math.round(data.limit || 16);
+    const telemetryChanged = (lastKnownAdminLimit !== null && lastKnownAdminLimit !== newLimit);
+    if (telemetryChanged || adminSlider.value == newLimit || lastKnownAdminLimit === null) {
+      adminSlider.value = newLimit;
+      adminLabel.innerText = newLimit;
+    }
+    lastKnownAdminLimit = newLimit;
+  }
 }
 
 // Reset diagnostics UI labels
@@ -690,15 +709,15 @@ function updateChartData(data) {
 function findCurrentSessionStartEnergy(logs) {
   if (!logs || logs.length === 0) return null;
   
-  // If the newest log (logs[0]) is not actively charging, then there is no active session
-  const latestLog = logs[0];
+  // If the newest log (the last element of logs) is not actively charging, then there is no active session
+  const latestLog = logs[logs.length - 1];
   const isCurrentlyCharging = latestLog.charge_started || latestLog.state === 'STATE_C';
   if (!isCurrentlyCharging) return null;
 
   let startEnergy = parseFloat(latestLog.energy_kwh || 0);
 
   // Loop back (newest to oldest) to find the first log where charging started
-  for (let i = 0; i < logs.length; i++) {
+  for (let i = logs.length - 1; i >= 0; i--) {
     const log = logs[i];
     const isCharging = log.charge_started || log.state === 'STATE_C';
     if (isCharging) {
@@ -724,7 +743,7 @@ async function syncResidentDevice() {
       // Fetch logs to analyze the current session and starting energy
       const logsRes = await fetch(`${apiBase}/api/devices/${residentDeviceId}/logs?limit=100`);
       const logs = await logsRes.json();
-      const lastLog = logs[0] || { state: 'STATE_A', voltage: 0, current: 0, energy_kwh: 0 };
+      const lastLog = logs[logs.length - 1] || { state: 'STATE_A', voltage: 0, current: 0, energy_kwh: 0, current_limit: 16 };
       
       // Determine the session starting energy baseline
       residentSessionStartEnergy = findCurrentSessionStartEnergy(logs);
@@ -735,7 +754,9 @@ async function syncResidentDevice() {
         voltage: lastLog.voltage,
         current: lastLog.current,
         power: (lastLog.voltage * lastLog.current) / 1000.0,
-        energy_kwh: lastLog.energy_kwh
+        energy_kwh: lastLog.energy_kwh,
+        limit: lastLog.current_limit,
+        cp_in_max: lastLog.cp_input_max_volt
       };
 
       updateResidentUI(lastResidentData);
@@ -759,6 +780,24 @@ function updateResidentUI(data) {
 
   // 1. Title Device Id
   document.getElementById('res-header-device').innerText = `ตู้ชาร์จหมายเลข: ${residentDeviceId}`;
+
+  // 1.5 Input CP Connection status badge update
+  const inputDot = document.getElementById('res-input-dot');
+  const inputText = document.getElementById('res-input-text');
+  if (inputDot && inputText) {
+    const isInputConnected = isOnline && (parseFloat(data.cp_in_max || 0) > 2.0);
+    if (isInputConnected) {
+      inputDot.style.background = '#10b981';
+      inputDot.style.boxShadow = '0 0 8px #10b981';
+      inputText.innerText = 'เสียบสายแล้ว';
+      inputText.style.color = '#10b981';
+    } else {
+      inputDot.style.background = '#9ca3af';
+      inputDot.style.boxShadow = 'none';
+      inputText.innerText = 'ยังไม่เสียบสาย';
+      inputText.style.color = '#9ca3af';
+    }
+  }
 
   // 2. Circular Gauge State Class
   const gauge = document.getElementById('res-circle-gauge');
@@ -798,6 +837,19 @@ function updateResidentUI(data) {
     actionsContainer.classList.add('hidden');
     disabledBanner.classList.remove('hidden');
   }
+
+  // 6. Sync Resident range slider if the telemetry limit changed externally or if the slider currently matches telemetry
+  const slider = document.getElementById('res-amp-range');
+  const label = document.getElementById('res-amp-label');
+  if (slider && label) {
+    const newLimit = Math.round(data.limit || 16);
+    const telemetryChanged = (lastKnownResidentLimit !== null && lastKnownResidentLimit !== newLimit);
+    if (telemetryChanged || slider.value == newLimit || lastKnownResidentLimit === null) {
+      slider.value = newLimit;
+      label.innerText = newLimit;
+    }
+    lastKnownResidentLimit = newLimit;
+  }
 }
 
 // Bind Resident DOM event listeners
@@ -812,9 +864,11 @@ function bindResidentEvents() {
 
   const slider = document.getElementById('res-amp-range');
   const label = document.getElementById('res-amp-label');
-  slider.oninput = () => {
-    label.innerText = slider.value;
-  };
+  if (slider && label) {
+    slider.oninput = () => {
+      label.innerText = slider.value;
+    };
+  }
 
   document.getElementById('res-btn-apply-amp').onclick = () => {
     applyAmpLimit(residentDeviceId, 'res-amp-range');
@@ -862,50 +916,12 @@ async function openAuditModal(event, deviceId) {
   modal.classList.remove('hidden');
   
   try {
-    const res = await fetch(`${apiBase}/api/devices/${deviceId}/logs?limit=100`);
-    const logs = await res.json();
+    const res = await fetch(`${apiBase}/api/devices/${deviceId}/sessions`);
+    const sessions = await res.json();
     
-    // Sort logs in chronological order (oldest to newest) to parse sessions
-    const cronLogs = [...logs].reverse(); 
-    
-    let sessions = [];
-    let currentSession = null;
-    
-    for (let i = 0; i < cronLogs.length; i++) {
-      const log = cronLogs[i];
-      const isCharging = log.charge_started || log.state === 'STATE_C';
-      
-      if (isCharging && !currentSession) {
-        // Start a new session
-        currentSession = {
-          startTime: new Date(log.timestamp),
-          endTime: null,
-          startEnergy: parseFloat(log.energy_kwh || 0),
-          endEnergy: parseFloat(log.energy_kwh || 0),
-          maxLimit: parseInt(log.current_limit || 16),
-        };
-      } else if (isCharging && currentSession) {
-        // Continue session, update energy and max limit
-        currentSession.endEnergy = parseFloat(log.energy_kwh || 0);
-        if (parseInt(log.current_limit) > currentSession.maxLimit) {
-          currentSession.maxLimit = parseInt(log.current_limit);
-        }
-      } else if (!isCharging && currentSession) {
-        // Session ended
-        currentSession.endTime = new Date(log.timestamp);
-        sessions.push(currentSession);
-        currentSession = null;
-      }
-    }
-    
-    // If it's still charging at the end of logs, set end time as the last log timestamp
-    if (currentSession && cronLogs.length > 0) {
-      currentSession.endTime = new Date(cronLogs[cronLogs.length - 1].timestamp);
-      sessions.push(currentSession);
-    }
-    
-    // Reverse sessions so newest sessions are at the top of the table
-    sessions.reverse();
+    // Check if the device is currently actively charging right now
+    const dev = devicesMap.get(deviceId);
+    const isCurrentlyActive = dev && dev.status === 'ONLINE' && (dev.state === 'STATE_C' || dev.started);
     
     // Render
     const tbody = document.getElementById('audit-table-body');
@@ -923,7 +939,13 @@ async function openAuditModal(event, deviceId) {
     
     tbody.innerHTML = '';
     sessions.forEach((s, index) => {
-      const durationMs = s.endTime - s.startTime;
+      // The latest session (index 0) is marked as active if device is currently charging
+      const isLatestActive = isCurrentlyActive && (index === 0);
+      
+      const startTime = new Date(s.startTime);
+      const endTimeVal = isLatestActive ? new Date() : new Date(s.endTime);
+      
+      const durationMs = endTimeVal - startTime;
       totalDurationMs += durationMs;
       
       const durationMin = Math.round(durationMs / 60000);
@@ -931,17 +953,35 @@ async function openAuditModal(event, deviceId) {
       const mins = durationMin % 60;
       const durationStr = `${hours > 0 ? hours + ' ชม. ' : ''}${mins} นาที`;
       
-      const energyConsumed = Math.max(0, s.endEnergy - s.startEnergy);
-      totalEnergyConsumed += energyConsumed;
+      totalEnergyConsumed += s.energyConsumed;
       
+      const endTimeText = isLatestActive 
+        ? '<span class="status-indicator online" style="display:inline-block; vertical-align:middle; width:8px; height:8px; border-radius:50%; background:#10b981; margin-right:6px; box-shadow: 0 0 8px #10b981;"></span>กำลังชาร์จ...' 
+        : new Date(s.endTime).toLocaleString('th-TH');
+      
+      // Render limit changes timeline if there are multiple current limit updates
+      let limitHTML = `<strong>${s.maxLimit} A</strong>`;
+      if (s.limitChanges && s.limitChanges.length > 1) {
+        limitHTML = `<div class="limit-timeline" style="font-size: 0.8rem; text-align: left; display: flex; flex-direction: column; gap: 4px; border-left: 2px dashed rgba(192, 132, 252, 0.4); padding-left: 8px;">`;
+        s.limitChanges.forEach((ch, idx) => {
+          const chTime = new Date(ch.time).toLocaleTimeString('th-TH', { hour: '2-digit', minute: '2-digit', second: '2-digit' });
+          if (idx === 0) {
+            limitHTML += `<div><i class="fa-solid fa-play" style="font-size: 0.65rem; color: #10b981; margin-right: 4px;"></i> เริ่ม: <strong>${ch.limit} A</strong></div>`;
+          } else {
+            limitHTML += `<div><i class="fa-solid fa-clock" style="font-size: 0.65rem; color: #c084fc; margin-right: 4px;"></i> ${chTime}: <strong>${ch.limit} A</strong></div>`;
+          }
+        });
+        limitHTML += `</div>`;
+      }
+
       const tr = document.createElement('tr');
       tr.innerHTML = `
         <td><strong>#${sessions.length - index}</strong></td>
-        <td>${s.startTime.toLocaleString('th-TH')}</td>
-        <td>${s.endTime ? s.endTime.toLocaleString('th-TH') : '<span class="status-indicator online">กำลังชาร์จ</span>'}</td>
+        <td>${startTime.toLocaleString('th-TH')}</td>
+        <td>${endTimeText}</td>
         <td>${durationStr}</td>
-        <td style="color: var(--color-green); font-weight: 600;">${energyConsumed.toFixed(3)} kWh (หน่วย)</td>
-        <td>${s.maxLimit} A</td>
+        <td style="color: var(--color-green); font-weight: 600;">${s.energyConsumed.toFixed(3)} kWh (หน่วย)</td>
+        <td>${limitHTML}</td>
       `;
       tbody.appendChild(tr);
     });
@@ -956,7 +996,7 @@ async function openAuditModal(event, deviceId) {
     document.getElementById('audit-total-duration').innerText = `${totHours} ชม. ${totMins} นาที`;
     
   } catch (err) {
-    console.error('Failed to parse audit sessions:', err);
+    console.error('Failed to load sessions from API:', err);
     document.getElementById('audit-table-body').innerHTML = `
       <tr>
         <td colspan="6" style="text-align: center; color: var(--color-red); padding: 30px;">ไม่สามารถดึงข้อมูลประวัติย้อนหลังได้: ${err.message}</td>

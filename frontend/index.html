@@ -233,11 +233,20 @@
     <main class="resident-main">
       
       <!-- Big Circular Status Gauge -->
-      <section class="status-gauge-area">
+      <section class="status-gauge-area" style="display: flex; flex-direction: column; align-items: center;">
         <div class="circle-gauge" id="res-circle-gauge">
           <div class="circle-inner">
             <span class="gauge-state-label" id="res-state-text">พร้อมใช้งาน</span>
             <span class="gauge-sub-text" id="res-power-text">0.00 kW</span>
+          </div>
+        </div>
+
+        <!-- Input CP Connection Status Badge -->
+        <div class="res-connection-status" style="display: flex; justify-content: center; gap: 8px; margin-top: 15px;">
+          <div class="conn-status-item" id="res-input-conn" style="display: flex; align-items: center; gap: 8px; font-size: 0.85rem; padding: 6px 14px; background: rgba(255,255,255,0.03); border-radius: 20px; border: 1px solid rgba(255,255,255,0.05); box-shadow: 0 4px 10px rgba(0,0,0,0.15);">
+            <span class="status-indicator offline" id="res-input-dot" style="width: 8px; height: 8px; border-radius: 50%; display: inline-block;"></span>
+            <span style="color: var(--text-secondary);">ตู้ชาร์จหลัก (Input CP):</span>
+            <strong id="res-input-text" style="color: #9ca3af;">ยังไม่เสียบสาย</strong>
           </div>
         </div>
       </section>

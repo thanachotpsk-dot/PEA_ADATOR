@@ -126,13 +126,19 @@ async function getAllDevices() {
 }
 
 // Get logs for a device
-async function getDeviceLogs(deviceId, limit = 100) {
-  const res = await pool.query(`
+async function getDeviceLogs(deviceId, limit = 100, chargingOnly = false) {
+  let queryText = `
     SELECT * FROM evse_logs 
     WHERE device_id = $1 
+  `;
+  if (chargingOnly) {
+    queryText += ` AND (state = 'STATE_C' OR charge_started = true) `;
+  }
+  queryText += `
     ORDER BY timestamp DESC 
     LIMIT $2
-  `, [deviceId, limit]);
+  `;
+  const res = await pool.query(queryText, [deviceId, limit]);
   return res.rows.reverse(); // Return in chronological order
 }
 
@@ -161,12 +167,112 @@ async function resetAllDevicesOffline() {
   }
 }
 
+// Reconstruct and get charging sessions for a specific device
+async function getDeviceSessions(deviceId) {
+  try {
+    // Query charging logs, limit 5000 to cover up to 4+ hours of active charging history.
+    const res = await pool.query(`
+      SELECT timestamp, energy_kwh, current_limit, state, charge_started
+      FROM evse_logs
+      WHERE device_id = $1 AND (state = 'STATE_C' OR charge_started = true)
+      ORDER BY timestamp ASC
+      LIMIT 5000
+    `, [deviceId]);
+
+    const rows = res.rows;
+    const sessions = [];
+    let currentSession = null;
+    const maxGapMs = 90000; // 90 seconds gap splits sessions
+
+    for (let i = 0; i < rows.length; i++) {
+      const row = rows[i];
+      const logTime = new Date(row.timestamp);
+      const energy = parseFloat(row.energy_kwh || 0);
+      const limit = parseInt(row.current_limit || 16);
+
+      if (!currentSession) {
+        currentSession = {
+          startTime: logTime,
+          endTime: logTime,
+          startEnergy: energy,
+          endEnergy: energy,
+          maxLimit: limit,
+          lastLogTime: logTime,
+          limitChanges: [
+            { time: logTime.toISOString(), limit: limit }
+          ]
+        };
+      } else {
+        const gap = logTime - currentSession.lastLogTime;
+        if (gap > maxGapMs) {
+          // Gap detected: push previous session and start a new one
+          sessions.push({
+            startTime: currentSession.startTime.toISOString(),
+            endTime: currentSession.endTime.toISOString(),
+            durationMin: Math.max(0, Math.round((currentSession.endTime - currentSession.startTime) / 60000)),
+            energyConsumed: parseFloat(Math.max(0, currentSession.endEnergy - currentSession.startEnergy).toFixed(3)),
+            maxLimit: currentSession.maxLimit,
+            limitChanges: currentSession.limitChanges
+          });
+          
+          currentSession = {
+            startTime: logTime,
+            endTime: logTime,
+            startEnergy: energy,
+            endEnergy: energy,
+            maxLimit: limit,
+            lastLogTime: logTime,
+            limitChanges: [
+              { time: logTime.toISOString(), limit: limit }
+            ]
+          };
+        } else {
+          // Continue current session
+          currentSession.endTime = logTime;
+          currentSession.endEnergy = energy;
+          if (limit > currentSession.maxLimit) {
+            currentSession.maxLimit = limit;
+          }
+          
+          // Track current limit changes inside the same session
+          const lastChange = currentSession.limitChanges[currentSession.limitChanges.length - 1];
+          if (lastChange && lastChange.limit !== limit) {
+            currentSession.limitChanges.push({
+              time: logTime.toISOString(),
+              limit: limit
+            });
+          }
+          
+          currentSession.lastLogTime = logTime;
+        }
+      }
+    }
+
+    if (currentSession) {
+      sessions.push({
+        startTime: currentSession.startTime.toISOString(),
+        endTime: currentSession.endTime.toISOString(),
+        durationMin: Math.max(0, Math.round((currentSession.endTime - currentSession.startTime) / 60000)),
+        energyConsumed: parseFloat(Math.max(0, currentSession.endEnergy - currentSession.startEnergy).toFixed(3)),
+        maxLimit: currentSession.maxLimit,
+        limitChanges: currentSession.limitChanges
+      });
+    }
+
+    return sessions.reverse(); // Return with latest session first
+  } catch (err) {
+    console.error(`Failed to get device sessions for ${deviceId}:`, err);
+    throw err;
+  }
+}
+
 module.exports = {
   initDatabase,
   logChargingData,
   setDeviceOffline,
   getAllDevices,
   getDeviceLogs,
+  getDeviceSessions,
   updateUserControl,
   resetAllDevicesOffline,
   pool

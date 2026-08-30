@@ -7,6 +7,7 @@ import {
   setDeviceOffline, 
   getAllDevices, 
   getDeviceLogs,
+  getDeviceSessions,
   updateUserControl,
   resetAllDevicesOffline
 } from './database';
@@ -51,10 +52,12 @@ const app = new Elysia()
 
   .get('/api/devices/:deviceId/logs', async ({ params, query }) => {
     const limit = query.limit ? parseInt(query.limit) : 100;
-    return await getDeviceLogs(params.deviceId, limit);
+    const chargingOnly = query.charging === 'true';
+    return await getDeviceLogs(params.deviceId, limit, chargingOnly);
   }, {
     query: t.Object({
-      limit: t.Optional(t.String())
+      limit: t.Optional(t.String()),
+      charging: t.Optional(t.String())
     }),
     params: t.Object({
       deviceId: t.String()
@@ -62,6 +65,18 @@ const app = new Elysia()
     detail: {
       tags: ['Devices'],
       summary: 'Get historical telemetry logs for a specific device'
+    }
+  })
+  
+  .get('/api/devices/:deviceId/sessions', async ({ params }) => {
+    return await getDeviceSessions(params.deviceId);
+  }, {
+    params: t.Object({
+      deviceId: t.String()
+    }),
+    detail: {
+      tags: ['Devices'],
+      summary: 'Get reconstructed charging sessions for a specific device'
     }
   })
 
